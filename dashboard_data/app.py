@@ -22,11 +22,11 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
-OUTPUT_DATA_DIR = PROJECT_DIR / "data"
-RAW_PATH = PROJECT_DIR / "absensi_gabungan.csv"
-CLEAN_PATH = OUTPUT_DATA_DIR / "absensi_clean.csv"
-FS_PATH = OUTPUT_DATA_DIR / "fs_makasih.csv"
-GROWTH_PATH = OUTPUT_DATA_DIR / "fs_pertumbuhan_murid_bulanan.csv"
+DATA_DIR = PROJECT_DIR / "Data"
+RAW_PATH = DATA_DIR / "absensi_gabungan.csv"
+CLEAN_PATH = DATA_DIR / "absensi_clean.csv"
+FS_PATH = DATA_DIR / "fs_makasih.csv"
+GROWTH_PATH = DATA_DIR / "fs_pertumbuhan_murid_bulanan.csv"
 MONTH_NAMES_ID = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
