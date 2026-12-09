@@ -8,16 +8,21 @@ Repo tim Data Science untuk sistem absensi Bimbel Mumtaz Sampit (capstone KEBAB-
 |---|---|---|
 | [`ai_training/`](ai_training/) | Menyiapkan data *training* model validasi absen (`valid` / `needs_revision` / `rejected`): skrip, notebook Colab, dokumentasi lengkap ([README](ai_training/README.md)) | AI Engineer — repo [`AI-MODEL-MUMTAZ`](https://github.com/KEBAB-SHIIII/AI-MODEL-MUMTAZ) |
 | [`dashboard_data/`](dashboard_data/) | Membersihkan data mentah untuk diisi ke dashboard ([README](dashboard_data/README.md)) | Full Stack — repo [`mumtaz-bimbel-dashboard`](https://github.com/KEBAB-SHIIII/mumtaz-bimbel-dashboard) |
-| `data/` | Tempat data lokal. **Tidak pernah ikut ter-*push*** | — |
+| [`data/`](data/) | Dataset absensi (mentah, bersih, rekap bulanan) untuk notebook analisis dan dashboard. Daftar file, kamus kolom, dan alur data: [README](data/README.md) | [`Mumtaz.ipynb`](Mumtaz.ipynb) dan [`dashboard_data/`](dashboard_data/) |
 
-Struktur folder `data/` di laptop masing-masing:
+Struktur folder `data/` (detail di [`data/README.md`](data/README.md)):
 
 ```
 data/
-├── raw/              ← data mentah (ambil dari Google Drive tim)
-├── ai_training/      ← hasil ai_training/
-└── dashboard_data/   ← hasil dashboard_data/
+├── absensi_gabungan.csv               ┐
+├── absensi_clean.csv                  │ ada di repo; dibaca langsung dari data/
+├── fs_makasih.csv                     │ oleh Mumtaz.ipynb dan dashboard_data/app.py
+├── fs_pertumbuhan_murid_bulanan.csv   ┘
+├── raw/              ← lokal saja: data mentah ai_training (ambil dari Google Drive tim)
+└── ai_training/      ← lokal saja: hasil ai_training/
 ```
+
+Nama folder memakai huruf kecil (`data/`), karena di Linux `Data/` dan `data/` dianggap berbeda.
 
 ## Mulai cepat — `ai_training`
 

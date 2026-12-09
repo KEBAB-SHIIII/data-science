@@ -96,11 +96,10 @@ dua kolom terakhir diambil dari rekap bulanan di bawah sesuai bulan les.
 
 ## Catatan penting
 
-- **Nama folder:** `Mumtaz.ipynb` dan `dashboard_data/app.py` mencari data di folder **`Data/`**
-  (huruf D besar), sedangkan folder di repo bernama `data/`. Di Windows/macOS ini tetap jalan,
-  tetapi di Linux (termasuk Streamlit Community Cloud) dashboard akan gagal dengan pesan
-  *"File dataset dashboard belum ditemukan"*.
+- **Nama folder:** `Mumtaz.ipynb` dan `dashboard_data/app.py` membaca file langsung dari `data/`
+  (huruf kecil). Jangan ganti menjadi `Data/`, karena di Linux (termasuk Streamlit Community Cloud)
+  dashboard akan gagal dengan pesan *"File dataset dashboard belum ditemukan"*.
 - **ID harus konsisten** dengan `ai_training/` dan dashboard web (`tutor_id`, `student_id`, `subject_ids`).
 - Jumlah murid dihitung per **ID murid**, artinya "identitas murid per kelas", bukan jumlah anak.
-- Folder `data/raw/`, `data/ai_training/`, `data/dashboard_data/` (lihat README root) dibuat di laptop
-  masing-masing dan tidak ikut repo.
+- Subfolder `data/raw/` dan `data/ai_training/` (dipakai `ai_training/`, lihat README root) dibuat di
+  laptop masing-masing dan tidak ikut repo.

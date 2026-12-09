@@ -16,7 +16,7 @@ Aplikasi dashboard sudah di-deploy dan bisa diakses melalui `https://mumtazbimbe
 
 ## Data yang dibutuhkan
 
-`app.py` mencari 4 file di folder **`Data/`** pada root repo (`PROJECT_DIR / "Data"`):
+`app.py` mencari 4 file di folder **`data/`** pada root repo (`PROJECT_DIR / "data"`):
 
 | File | Fungsi di dashboard |
 |---|---|
@@ -28,9 +28,8 @@ Aplikasi dashboard sudah di-deploy dan bisa diakses melalui `https://mumtazbimbe
 Bila ada file yang hilang, dashboard berhenti dan menampilkan path yang dicari.
 Penjelasan kolom tiap file ada di [`data/README.md`](../data/README.md).
 
-> ⚠️ **`Data/` vs `data/`:** di repo foldernya bernama `data/` (huruf kecil). Di Windows/macOS
-> tetap terbaca, tetapi di Linux (termasuk Streamlit Community Cloud) file tidak ditemukan.
-> Solusinya: samakan nama folder, atau ubah `DATA_DIR` di `app.py` menjadi `PROJECT_DIR / "data"`.
+> ⚠️ Nama folder harus huruf kecil (`data/`). Di Linux (termasuk Streamlit Community Cloud)
+> `Data/` dan `data/` dianggap berbeda, sehingga file tidak akan ditemukan.
 
 ## Isi dashboard
 

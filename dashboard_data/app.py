@@ -22,7 +22,7 @@ from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
 PROJECT_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_DIR / "Data"
+DATA_DIR = PROJECT_DIR / "data"
 RAW_PATH = DATA_DIR / "absensi_gabungan.csv"
 CLEAN_PATH = DATA_DIR / "absensi_clean.csv"
 FS_PATH = DATA_DIR / "fs_makasih.csv"
