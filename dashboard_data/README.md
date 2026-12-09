@@ -12,7 +12,7 @@ streamlit run dashboard_data/app.py
 ```
 
 Jalankan dari root repo. Dashboard terbuka di `http://localhost:8501`.
-Aplikasi dashboard sudah di-deploy dan bisa diakses melalui `https://mumtazbimbel.streamlit.app/`
+Aplikasi dashboard sudah di-deploy dan bisa diakses melalui <https://mumtazbimbel.streamlit.app/>.
 
 ## Data yang dibutuhkan
 
@@ -37,22 +37,25 @@ Penjelasan kolom tiap file ada di [`data/README.md`](../data/README.md).
 |---|---|
 | **Informasi Dataset** | Jumlah baris mentah & bersih, jumlah kolom, sel kosong |
 | **Filter periode** | Pilih tahun, lalu *Bulanan* (pilih bulan) atau *Setahun penuh* |
-| **Ringkasan periode** | Metrik sesi, murid, tutor, dan honor untuk periode terpilih |
+| **Ringkasan periode** | Tutor aktif, murid aktif, total sesi, dan honor kotor untuk periode terpilih |
 | **Pendapatan per bulan** | Honor kotor, biaya admin, honor bersih (Oktober 2026 ditandai parsial) |
 | **Tutor dengan sesi terbanyak** | Peringkat tutor |
 | **Sumber pendaftaran murid** | Instagram, TikTok, WhatsApp, Teman, Lainnya |
 | **Pertumbuhan jumlah siswa** | Murid aktif per bulan dan selisihnya |
-| **Analisis tambahan** | Jenjang, mata pelajaran, hari, dll. |
+| **Analisis tambahan** | Distribusi identitas murid per kelas dan mata pelajaran yang paling sering diajarkan |
 | **Eksperimen regresi durasi sesi** | Memprediksi `duration_minutes` dari bulan, jumlah mapel, tutor, jenjang, sumber pendaftaran, hari. Model: Dummy, Ridge, ExtraTrees, HistGradientBoosting. Metrik MAE/RMSE/R², plus *permutation importance* |
 | **Forecast jumlah sesi** | Prediksi sesi bulan berikutnya: *Naive*, rata-rata 3 bulan, tren linear |
-| **Clustering aktivitas tutor** | KMeans pada ringkasan aktivitas tutor; jumlah klaster dipilih lewat *silhouette score* |
+| **Clustering aktivitas tutor** | KMeans pada jumlah sesi, murid aktif, dan bulan aktif tiap tutor; jumlah klaster dipilih lewat *silhouette score* |
 | **Pratinjau data** | Tab *Raw*, *Clean*, *Pertumbuhan bulanan* (10 baris pertama) |
 
 ## Asal data
 
-- `absensi_clean.csv` dihasilkan oleh notebook **`Mumtaz.ipynb`** (root repo, untuk Google Colab)
-  dari `absensi_gabungan.csv` + `master_murid.csv`, `master_tutor.csv`, `master_subjects.csv`,
-  `tarif_gaji.csv`. Notebook ini juga memuat aturan bisnis honor dan pertanyaan bisnis tim.
+- `absensi_clean.csv` disusun dengan alur dan aturan honor yang sama seperti notebook **`Mumtaz.ipynb`**
+  (root repo), tetapi file di repo berisi kolom tambahan `sumber_pendaftaran` yang tidak dihasilkan
+  notebook. Kolom itu wajib bagi dashboard, jadi jangan langsung menimpanya dengan ekspor notebook.
+  Lihat [`data/README.md`](../data/README.md).
+- Hasil analisis notebook (jawaban pertanyaan bisnis dan pemodelan) dirangkum di
+  [README root](../README.md#hasil-analisis-mumtazipynb).
 
 ## Catatan
 

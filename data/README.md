@@ -3,11 +3,10 @@
 Folder ini menyimpan file CSV yang dipakai oleh notebook analisis (`Mumtaz.ipynb`) dan
 dashboard Streamlit (`dashboard_data/app.py`).
 
-> ⚠️ **Catatan Git:** `data/.gitignore` meng-*ignore* semua isi folder ini (`*`), dan README root
-> meminta agar data tidak di-*commit*. Saat ini keempat CSV di bawah **sudah ter-*track*** di repo
-> (pernah ditambahkan dengan `git add -f`). Pastikan tim sepakat bahwa isinya aman untuk repo publik
-> (berisi nama tutor, nama murid, dan sekolah). README ini juga perlu `git add -f data/README.md`
-> agar ikut ter-*commit*.
+> ⚠️ **Catatan Git:** `data/.gitignore` meng-*ignore* semua isi folder ini (`*`). Keempat CSV di bawah
+> dan README ini sengaja disimpan di repo (sudah ter-*track*), jadi perubahan pada file-file ini cukup
+> `git add` biasa. File **baru** di folder ini harus ditambahkan dengan `git add -f`.
+> Repo ini publik dan CSV berisi nama tutor, nama murid, serta sekolah.
 
 ## Daftar file
 
@@ -25,7 +24,7 @@ Rentang tanggal les: **5 Februari 2025 – 21 Oktober 2026** (Oktober 2026 parsi
 ```
 absensi_gabungan.csv ─┐
 master_murid.csv      │
-master_tutor.csv      ├─► Mumtaz.ipynb ─► absensi_clean.csv ──────────┐
+master_tutor.csv      ├─► Mumtaz.ipynb ─► absensi_clean.csv* ─────────┐
 master_subjects.csv   │   (Colab)         (+ absensi_features.csv,    │
 tarif_gaji.csv       ─┘                    absensi_bersih.jsonl       ├─► dashboard_data/app.py
                                            di hasil_capstone.zip)     │
@@ -33,8 +32,14 @@ tarif_gaji.csv       ─┘                    absensi_bersih.jsonl       ├─
                                                     fs_pertumbuhan_… ─┘
 ```
 
+\* lihat catatan di bawah tentang perbedaan versi.
+
 - File master (`master_murid.csv`, `master_tutor.csv`, `master_subjects.csv`) dan `tarif_gaji.csv`
   **tidak ada** di folder ini; ambil dari Google Drive tim bila ingin menjalankan ulang notebook.
+- `absensi_clean.csv` di repo **bukan** hasil langsung `Mumtaz.ipynb` versi sekarang. Ekspor notebook
+  berisi 4.970 baris dan 30 kolom (tanpa `sumber_pendaftaran`), sedangkan file di repo berisi 5.024 baris
+  dan 31 kolom. `sumber_pendaftaran` dibutuhkan dashboard, jadi jangan menimpa file ini dengan ekspor
+  notebook tanpa menambahkan kolom tersebut.
 
 ## Kamus kolom
 
