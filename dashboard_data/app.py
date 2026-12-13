@@ -21,8 +21,35 @@ from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
 
-PROJECT_DIR = Path(__file__).resolve().parents[1]
-DATA_DIR = PROJECT_DIR / "data"
+DATA_FILES = (
+    "absensi_gabungan.csv",
+    "absensi_clean.csv",
+    "fs_makasih.csv",
+    "fs_pertumbuhan_murid_bulanan.csv",
+)
+DATA_FOLDER_NAMES = ("Data", "Data - Copy", "data")
+
+
+def resolve_project_data() -> tuple[Path, Path]:
+    app_dir = Path(__file__).resolve().parent
+    ancestor_dirs = [app_dir, *app_dir.parents]
+    folder_candidates = [
+        directory / folder_name
+        for directory in ancestor_dirs
+        for folder_name in DATA_FOLDER_NAMES
+        if (directory / folder_name).is_dir()
+    ]
+    for candidate in folder_candidates:
+        if all((candidate / filename).is_file() for filename in DATA_FILES):
+            return candidate.parent, candidate
+    if folder_candidates:
+        # Keep a partial folder as the diagnostic target so missing files are named accurately.
+        return folder_candidates[0].parent, folder_candidates[0]
+    project_dir = app_dir.parent if app_dir.name.casefold() == "dashboard" else app_dir
+    return project_dir, project_dir / "Data"
+
+
+PROJECT_DIR, DATA_DIR = resolve_project_data()
 RAW_PATH = DATA_DIR / "absensi_gabungan.csv"
 CLEAN_PATH = DATA_DIR / "absensi_clean.csv"
 FS_PATH = DATA_DIR / "fs_makasih.csv"
@@ -32,11 +59,13 @@ MONTH_NAMES_ID = [
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
 ]
 KNOWN_PARTIAL_MONTHS = {"2026-10"}  # October 2026 source ends on day 21.
+# Okabe-Ito inspired palette for clearer color-vision-deficiency contrast.
 COLORS = {
-    "gross": "#E9A96B", "admin": "#78A9D5", "net": "#72BE91",
-    "purple": "#9B87D5", "blue": "#72A8D8", "green": "#72BE91",
-    "orange": "#E9A96B", "pink": "#D987A5", "teal": "#64B5AE",
+    "gross": "#D55E00", "admin": "#0072B2", "net": "#009E73",
+    "purple": "#CC79A7", "blue": "#0072B2", "green": "#009E73",
+    "orange": "#E69F00", "pink": "#CC79A7", "teal": "#56B4E9",
 }
+CATEGORICAL_COLORS = ["#E69F00", "#0072B2", "#009E73", "#D55E00", "#CC79A7", "#56B4E9"]
 
 
 @st.cache_data(show_spinner=False)
@@ -114,40 +143,257 @@ def parse_subject_names(value: object) -> list[str]:
     return [str(parsed).strip()] if str(parsed).strip() else []
 
 
+def apply_plot_theme(fig: go.Figure) -> go.Figure:
+    """Clear fixed theme colors so Streamlit can apply the active chart theme."""
+    fig.update_layout(
+        template=None,
+        paper_bgcolor=None,
+        plot_bgcolor=None,
+        font={"color": None},
+        legend={"bgcolor": "rgba(0,0,0,0)", "font": {"color": None}},
+    )
+    fig.update_xaxes(
+        color=None,
+        tickfont={"color": None},
+        title_font={"color": None},
+        gridcolor=None,
+        zerolinecolor=None,
+        linecolor=None,
+    )
+    fig.update_yaxes(
+        color=None,
+        tickfont={"color": None},
+        title_font={"color": None},
+        gridcolor=None,
+        zerolinecolor=None,
+        linecolor=None,
+    )
+    return fig
+
+def load_uploaded_tables(uploaded_files: list[object]) -> tuple[dict[str, pd.DataFrame], list[str], list[str]]:
+    aliases = {
+        "absensi_gabungan.csv": ("absensi_gabungan.csv", "absensi_raw.csv", "raw.csv"),
+        "absensi_clean.csv": ("absensi_clean.csv", "clean.csv"),
+        "fs_makasih.csv": ("fs_makasih.csv", "fs_babi.csv", "fs.csv"),
+        "fs_pertumbuhan_murid_bulanan.csv": ("fs_pertumbuhan_murid_bulanan.csv", "pertumbuhan_murid.csv"),
+    }
+    required_columns = {
+        "absensi_gabungan.csv": {
+            "id", "submitted_at", "nama_tutor", "tutor_id", "nama_murid", "student_id",
+            "kelas", "asal_sekolah", "sumber_pendaftaran", "mata_pelajaran", "subject_id",
+            "tanggal_les", "durasi_les",
+        },
+        "absensi_clean.csv": {
+            "id", "tutor_id", "nama_tutor", "student_id", "nama_murid", "asal_sekolah",
+            "sumber_pendaftaran", "nama_mata_pelajaran", "lesson_date", "start_time",
+            "day_of_week", "duration_minutes", "duration_normalized", "duration_hours",
+            "education_level", "subject_count", "gross_pay_idr", "admin_fee_idr", "net_pay_idr",
+        },
+        "fs_makasih.csv": set(),
+        "fs_pertumbuhan_murid_bulanan.csv": {
+            "bulan_les", "jumlah_sesi_tercatat", "jumlah_murid_aktif_bulanan",
+            "pertumbuhan_murid_vs_bulan_lalu", "status_data",
+        },
+    }
+    lookup = {alias.casefold(): canonical for canonical, names in aliases.items() for alias in names}
+    frames: dict[str, pd.DataFrame] = {}
+    errors: list[str] = []
+    unknown: list[str] = []
+    seen: set[str] = set()
+    for uploaded in uploaded_files:
+        original_name = str(getattr(uploaded, "name", ""))
+        canonical = lookup.get(Path(original_name).name.casefold())
+        if canonical is None:
+            unknown.append(original_name or "file tanpa nama")
+            continue
+        if canonical in seen:
+            errors.append(f"Unggah satu file saja untuk {canonical}.")
+            continue
+        seen.add(canonical)
+        try:
+            uploaded.seek(0)
+            frame = pd.read_csv(uploaded, encoding="utf-8-sig", low_memory=False)
+        except Exception as exc:
+            errors.append(f"{original_name}: CSV tidak bisa dibaca ({exc}).")
+            continue
+        missing = sorted(required_columns[canonical] - set(frame.columns))
+        if missing:
+            errors.append(f"{original_name}: kolom wajib tidak ada: {', '.join(missing)}.")
+        elif frame.empty:
+            errors.append(f"{original_name}: file tidak berisi baris data.")
+        else:
+            frames[canonical] = frame
+    return frames, errors, unknown
+
+
 def add_style() -> None:
     st.markdown(
         """
         <style>
-        [data-testid="stAppViewContainer"] { background: linear-gradient(135deg,#f2f7fc 0%,#f5f2fb 55%,#fdf6eb 100%); }
-        .block-container { padding-top: 3.25rem; padding-bottom: 3rem; max-width: 1480px; }
-        .hero-title { display: block; max-width: 100%; padding-top: .18em; font-size: clamp(1.45rem,2.8vw,2.45rem); font-weight: 850; line-height: 1.28; color: #142d4e; letter-spacing: -.025em; overflow-wrap: anywhere; }
-        .hero-subtitle { color: #60738a; font-size: 1rem; margin-top: .5rem; margin-bottom: 1.5rem; }
-        .section-title { font-size: 1.28rem; font-weight: 820; margin-top: 2rem; margin-bottom: .45rem; padding-left: .7rem; border-left: 5px solid #33a6a0; color: #193451; }
-        .section-subtitle { color: #66788c; font-size: .9rem; margin-bottom: .8rem; }
-        .note { background: #eaf6f4; border-left: 4px solid #39a89e; padding: .95rem 1rem; border-radius: 10px; color: #264d4c; line-height: 1.6; font-size: .92rem; margin: .55rem 0 1.1rem; }
-        .success-note { background: #eff8ed; border-left: 4px solid #78b86f; padding: .95rem 1rem; border-radius: 10px; color: #31533a; line-height: 1.6; font-size: .92rem; margin: .55rem 0 1.1rem; }
-        [data-testid="stSidebar"] { background: linear-gradient(165deg,#142d4e 0%,#173f5f 58%,#245d69 100%); }
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p { color: #e7f0f7; }
-        [data-testid="stMetric"] { min-height: 112px; border: 1px solid rgba(23,53,82,.08); border-radius: 16px; padding: 1rem 1.05rem; box-shadow: 0 10px 24px rgba(29,54,82,.07); }
-        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-child(1) [data-testid="stMetric"] { background: linear-gradient(140deg,#e2f0ff,#f0f7ff); }
-        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-child(2) [data-testid="stMetric"] { background: linear-gradient(140deg,#e4f6ee,#f2fbf6); }
-        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-child(3) [data-testid="stMetric"] { background: linear-gradient(140deg,#eee8ff,#f8f5ff); }
-        [data-testid="stHorizontalBlock"] [data-testid="column"]:nth-child(4) [data-testid="stMetric"] { background: linear-gradient(140deg,#fff0df,#fff8ef); }
-        [data-testid="stMetricLabel"] { color: #53697d; font-weight: 680; }
-        [data-testid="stMetricValue"] { color: #153451; font-weight: 820; }
-        [data-testid="stPlotlyChart"] { background: rgba(255,255,255,.58); border: 1px solid rgba(41,73,103,.09); border-radius: 16px; padding: .7rem; box-shadow: 0 8px 22px rgba(35,56,79,.05); }
-        .sidebar-brand { font-size: 1.35rem; font-weight: 850; color: #fff; letter-spacing: .04em; line-height: 1.15; }
-        .sidebar-kicker { display: inline-block; color: #8ee0d2; text-transform: uppercase; letter-spacing: .13em; font-size: .68rem; font-weight: 800; margin-bottom: .45rem; }
-        .sidebar-copy { color: #d3e2ed; font-size: .88rem; line-height: 1.55; margin-top: .8rem; }
-        .sidebar-chip { display: inline-block; background: rgba(255,255,255,.12); border: 1px solid rgba(255,255,255,.16); color: #eff8fb; padding: .35rem .65rem; border-radius: 999px; font-size: .75rem; margin: .65rem .25rem 0 0; }
-        [data-testid="stVerticalBlockBorderWrapper"] { background: rgba(255,255,255,.68); border-color: rgba(41,73,103,.12); border-radius: 16px; padding: .35rem .85rem .1rem; box-shadow: 0 8px 22px rgba(35,56,79,.045); }
-        .period-pill { color: #245567; background: #e1f2f0; border: 1px solid #c7e7e2; border-radius: 12px; padding: .65rem .8rem; margin-top: 1.75rem; font-weight: 700; }
-        div[data-testid="stSelectbox"] label { color: #314e68; font-weight: 700; }
+        /* Gunakan variabel tema Streamlit supaya seluruh halaman ikut light/dark mode. */
+        [data-testid="stAppViewContainer"], [data-testid="stMain"] {
+            background: var(--st-background-color);
+            color: var(--st-text-color);
+        }
+        [data-testid="stMarkdownContainer"],
+        [data-testid="stMarkdownContainer"] p,
+        [data-testid="stMarkdownContainer"] li,
+        [data-testid="stMarkdownContainer"] label,
+        [data-testid="stText"],
+        [data-testid="stCaptionContainer"] {
+            color: var(--st-text-color);
+        }
+        .block-container {
+            padding-top: 3.25rem;
+            padding-bottom: 3rem;
+            max-width: 1480px;
+        }
+        .hero-title {
+            display: block;
+            max-width: 100%;
+            padding-top: .18em;
+            font-size: clamp(1.45rem, 2.8vw, 2.45rem);
+            font-weight: 850;
+            line-height: 1.28;
+            color: var(--st-text-color);
+            letter-spacing: -.025em;
+            overflow-wrap: anywhere;
+        }
+        .hero-subtitle {
+            color: var(--st-text-color);
+            opacity: .82;
+            font-size: 1rem;
+            margin: .5rem 0 1.5rem;
+        }
+        .section-title {
+            font-size: 1.28rem;
+            font-weight: 820;
+            margin: 2rem 0 .45rem;
+            padding-left: .7rem;
+            border-left: 5px solid var(--st-primary-color);
+            color: var(--st-text-color);
+        }
+        .section-subtitle {
+            color: var(--st-text-color);
+            opacity: .82;
+            font-size: .9rem;
+            margin-bottom: .8rem;
+        }
+        .note, .success-note {
+            background: var(--st-secondary-background-color);
+            border-left: 4px solid var(--st-primary-color);
+            border-radius: 10px;
+            padding: .95rem 1rem;
+            color: var(--st-text-color);
+            line-height: 1.6;
+            font-size: .92rem;
+            margin: .55rem 0 1.1rem;
+        }
+        .success-note { border-left-color: var(--st-green-color); }
+
+        /* Sidebar dan expander memakai warna tema standar, tanpa gradient paksa. */
+        [data-testid="stSidebar"] {
+            background: var(--st-background-color);
+            color: var(--st-text-color);
+        }
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
+        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] label,
+        [data-testid="stSidebar"] [data-testid="stCaptionContainer"],
+        [data-testid="stSidebar"] [data-testid="stText"] {
+            color: var(--st-text-color);
+        }
+        [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {
+            background: var(--st-secondary-background-color);
+            border-color: var(--st-border-color);
+        }
+        [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] * {
+            color: var(--st-text-color);
+        }
+        [data-testid="stMetric"] {
+            min-height: 112px;
+            background: var(--st-secondary-background-color) !important;
+            border: 1px solid var(--st-border-color);
+            border-radius: 16px;
+            padding: 1rem 1.05rem;
+            box-shadow: 0 8px 20px rgba(10,25,40,.10);
+        }
+        [data-testid="stMetricLabel"],
+        [data-testid="stMetricLabel"] p {
+            color: var(--st-text-color) !important;
+            opacity: .9;
+            font-weight: 680;
+        }
+        [data-testid="stMetricValue"],
+        [data-testid="stMetricValue"] div {
+            color: var(--st-text-color) !important;
+            font-weight: 820;
+            overflow-wrap: anywhere;
+        }
+        [data-testid="stPlotlyChart"] {
+            background: var(--st-secondary-background-color);
+            border: 1px solid var(--st-border-color);
+            border-radius: 16px;
+            padding: .5rem;
+            box-shadow: 0 6px 16px rgba(10,25,40,.08);
+        }
+        .sidebar-brand {
+            font-size: 1.35rem;
+            font-weight: 850;
+            color: var(--st-text-color);
+            letter-spacing: .04em;
+            line-height: 1.15;
+        }
+        .sidebar-kicker {
+            display: inline-block;
+            color: var(--st-primary-color);
+            text-transform: uppercase;
+            letter-spacing: .13em;
+            font-size: .68rem;
+            font-weight: 800;
+            margin-bottom: .45rem;
+        }
+        .sidebar-copy {
+            color: var(--st-text-color);
+            font-size: .88rem;
+            line-height: 1.55;
+            margin-top: .8rem;
+        }
+        .sidebar-chip {
+            display: inline-block;
+            background: var(--st-secondary-background-color);
+            border: 1px solid var(--st-border-color);
+            color: var(--st-text-color);
+            padding: .35rem .65rem;
+            border-radius: 999px;
+            font-size: .75rem;
+            margin: .65rem .25rem 0 0;
+        }
+        [data-testid="stVerticalBlockBorderWrapper"] {
+            background: var(--st-secondary-background-color);
+            border: 1px solid var(--st-border-color);
+            border-radius: 16px;
+            padding: .35rem .85rem .1rem;
+            box-shadow: 0 6px 18px rgba(10,25,40,.06);
+        }
+        .period-pill {
+            color: var(--st-text-color);
+            background: var(--st-secondary-background-color);
+            border: 1px solid var(--st-border-color);
+            border-radius: 12px;
+            padding: .65rem .8rem;
+            margin-top: 1.75rem;
+            font-weight: 700;
+        }
+        div[data-testid="stSelectbox"] label,
+        div[data-testid="stFileUploader"] label {
+            color: var(--st-text-color) !important;
+            font-weight: 700;
+        }
         </style>
         """,
         unsafe_allow_html=True,
     )
-
 
 SOURCE_CLOCK_RE = r"(?:\d{3,4}|\d{1,2}\s*[:.,]\s*\d{2}|\d{1,2}\s+\d{2})"
 SOURCE_RANGE_RE = re.compile(rf"^\s*({SOURCE_CLOCK_RE})\s*(?:-|\u2013|\u2014|s/d|sd|sampai|')\s*({SOURCE_CLOCK_RE})\s*[\"'.,;/ ]*\s*$", re.I)
@@ -813,18 +1059,67 @@ def page() -> None:
     )
     add_style()
 
-    required_paths = [RAW_PATH, CLEAN_PATH, FS_PATH, GROWTH_PATH]
-    missing_paths = [path for path in required_paths if not path.exists()]
-    if missing_paths:
-        st.error("File dataset dashboard belum ditemukan:")
-        for path in missing_paths:
-            st.code(str(path))
+    raw = load_csv(str(RAW_PATH), mtime(RAW_PATH)) if RAW_PATH.is_file() else pd.DataFrame()
+    clean = load_csv(str(CLEAN_PATH), mtime(CLEAN_PATH)) if CLEAN_PATH.is_file() else pd.DataFrame()
+    fs = load_csv(str(FS_PATH), mtime(FS_PATH)) if FS_PATH.is_file() else pd.DataFrame()
+    growth = load_csv(str(GROWTH_PATH), mtime(GROWTH_PATH)) if GROWTH_PATH.is_file() else pd.DataFrame()
+
+    with st.sidebar.expander("Unggah data terbaru", expanded=False):
+        st.caption(
+            "Unggah CSV untuk memperbarui data absensi, data bersih, "
+            "ringkasan dashboard, atau pertumbuhan murid."
+        )
+        uploaded_files = st.file_uploader(
+            "File CSV", type=["csv"], accept_multiple_files=True,
+            help="File menggantikan data dashboard hanya selama sesi ini. Tidak menimpa file project.",
+            key="updated_dashboard_csv",
+        )
+        st.caption("Untuk perubahan absensi yang konsisten, unggah raw dan clean terbaru bersamaan.")
+
+    uploaded_tables, upload_errors, unknown_uploads = load_uploaded_tables(uploaded_files or [])
+    dataset_by_name = {
+        "absensi_gabungan.csv": "raw",
+        "absensi_clean.csv": "clean",
+        "fs_makasih.csv": "fs",
+        "fs_pertumbuhan_murid_bulanan.csv": "growth",
+    }
+    current_tables = {"raw": raw, "clean": clean, "fs": fs, "growth": growth}
+    for filename, frame in uploaded_tables.items():
+        current_tables[dataset_by_name[filename]] = frame
+    raw, clean, fs, growth = (
+        current_tables["raw"], current_tables["clean"], current_tables["fs"], current_tables["growth"]
+    )
+    if uploaded_tables:
+        st.sidebar.success(
+            "Data sementara dimuat: " + ", ".join(uploaded_tables.keys())
+            + ". Unggahan tidak mengubah file project."
+        )
+        raw_updated = "absensi_gabungan.csv" in uploaded_tables
+        clean_updated = "absensi_clean.csv" in uploaded_tables
+        if raw_updated and clean_updated:
+            st.sidebar.success("Raw dan clean diperbarui bersama.")
+        elif raw_updated or clean_updated:
+            st.sidebar.warning(
+                "Hanya satu file absensi diperbarui. Untuk hasil konsisten, unggah raw dan clean terbaru bersama-sama."
+            )
+    for message in upload_errors:
+        st.sidebar.error(message)
+    if unknown_uploads:
+        st.sidebar.warning("Nama file tidak dikenali: " + ", ".join(unknown_uploads))
+
+    missing_datasets = [
+        name for name, frame in [
+            ("absensi_gabungan.csv", raw),
+            ("absensi_clean.csv", clean),
+            ("fs_pertumbuhan_murid_bulanan.csv", growth),
+        ] if frame.empty
+    ]
+    if missing_datasets:
+        st.error("Unggah dataset yang belum tersedia agar dashboard bisa dibuka:")
+        for name in missing_datasets:
+            st.code(name)
         st.stop()
 
-    raw = load_csv(str(RAW_PATH), mtime(RAW_PATH))
-    clean = load_csv(str(CLEAN_PATH), mtime(CLEAN_PATH))
-    fs = load_csv(str(FS_PATH), mtime(FS_PATH))
-    growth = load_csv(str(GROWTH_PATH), mtime(GROWTH_PATH))
     required = {
         "id", "tutor_id", "nama_tutor", "student_id", "nama_murid", "asal_sekolah",
         "sumber_pendaftaran", "nama_mata_pelajaran", "lesson_date", "start_time",
@@ -950,14 +1245,15 @@ def page() -> None:
     monthly_pay = monthly_pay.reindex(month_axis)
     month_labels = [MONTH_NAMES_ID[month - 1][:3] for month in range(1, 13)]
     fig_pay = go.Figure()
-    for column, label, color in [
-        ("gross_pay_idr", "Honor kotor tutor", COLORS["gross"]),
-        ("admin_fee_idr", "Biaya admin", COLORS["admin"]),
-        ("net_pay_idr", "Honor bersih tutor", COLORS["net"]),
+    for column, label, color, dash, symbol in [
+        ("gross_pay_idr", "Honor kotor tutor", COLORS["gross"], "solid", "circle"),
+        ("admin_fee_idr", "Biaya admin", COLORS["admin"], "dash", "square"),
+        ("net_pay_idr", "Honor bersih tutor", COLORS["net"], "dot", "diamond"),
     ]:
         fig_pay.add_trace(go.Scatter(
             x=month_labels, y=monthly_pay[column], name=label,
-            mode="lines+markers", line={"color": color, "width": 3},
+            mode="lines+markers", line={"color": color, "width": 3, "dash": dash},
+            marker={"symbol": symbol, "size": 8},
             connectgaps=False,
             hovertemplate=f"%{{x}}<br>{label}: Rp %{{y:,.0f}}<extra></extra>",
         ))
@@ -971,7 +1267,8 @@ def page() -> None:
     )
     pay_left, pay_right = st.columns([1.65, 1.2], gap="large")
     with pay_left:
-        st.plotly_chart(fig_pay, use_container_width=True, config={"displayModeBar": False})
+        apply_plot_theme(fig_pay)
+        st.plotly_chart(fig_pay, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
         observed_pay = monthly_pay.dropna(subset=["gross_pay_idr"])
         if not observed_pay.empty:
             peak_month = str(observed_pay["gross_pay_idr"].idxmax())
@@ -1004,20 +1301,23 @@ def page() -> None:
                 composition, names="jenjang", values="jumlah", hole=0.58,
                 color="jenjang",
                 color_discrete_sequence=[
-                    COLORS["purple"], COLORS["green"], COLORS["blue"],
-                    COLORS["orange"], COLORS["pink"],
+                    CATEGORICAL_COLORS[0], CATEGORICAL_COLORS[1], CATEGORICAL_COLORS[2],
+                    CATEGORICAL_COLORS[3], CATEGORICAL_COLORS[4],
                 ],
             )
             fig_comp.update_traces(
-                textposition="inside", textinfo="percent",
+                textposition="outside", textinfo="label+percent",
+                marker={"line": {"color": "#FFFFFF", "width": 1.5}},
                 hovertemplate="%{label}<br>%{value} identitas<extra></extra>",
             )
             fig_comp.update_layout(
                 template="plotly_white", height=400, paper_bgcolor="#f8f3ff", plot_bgcolor="#fcfaff",
                 margin={"l": 5, "r": 5, "t": 5, "b": 5},
                 legend={"orientation": "h", "y": -0.13, "font": {"size": 10}},
+                uniformtext={"minsize": 9, "mode": "hide"},
             )
-            st.plotly_chart(fig_comp, use_container_width=True, config={"displayModeBar": False})
+            apply_plot_theme(fig_comp)
+            st.plotly_chart(fig_comp, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
             leading_band = composition.iloc[0]
             show_insight(
                 f"Jenjang dengan identitas murid aktif terbanyak pada {selected_period_label} "
@@ -1046,7 +1346,8 @@ def page() -> None:
                 template="plotly_white", height=440, paper_bgcolor="#f0f6ff", plot_bgcolor="#f8fbff",
                 margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
             )
-            st.plotly_chart(fig_tutor, use_container_width=True, config={"displayModeBar": False})
+            apply_plot_theme(fig_tutor)
+            st.plotly_chart(fig_tutor, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
             top_tutor = tutor_rank.iloc[-1]
             show_insight(
                 f"Tutor dengan sesi terbanyak pada {selected_period_label} adalah "
@@ -1075,7 +1376,8 @@ def page() -> None:
                 template="plotly_white", height=440, paper_bgcolor="#f5efff", plot_bgcolor="#fbf8ff",
                 margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
             )
-            st.plotly_chart(fig_source, use_container_width=True, config={"displayModeBar": False})
+            apply_plot_theme(fig_source)
+            st.plotly_chart(fig_source, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
             top_source = source_students.iloc[-1]
             show_insight(
                 f"Kanal dengan identitas murid terbanyak adalah {top_source['sumber_pendaftaran']} "
@@ -1093,7 +1395,9 @@ def page() -> None:
             x=growth_chart["tanggal_bulan"],
             y=growth_chart["jumlah_murid_aktif_bulanan"],
             mode="lines+markers", name="Murid aktif",
-            line={"color": COLORS["green"], "width": 3}, fill="tozeroy",
+            line={"color": COLORS["green"], "width": 3, "dash": "solid"},
+            marker={"symbol": "circle", "size": 7}, fill="tozeroy",
+            fillcolor="rgba(0,158,115,0.18)",
             connectgaps=False,
             customdata=growth_chart[["status_data", "jumlah_sesi_tercatat"]].to_numpy(),
             hovertemplate="%{x|%b %Y}<br>Murid aktif: %{y}<br>Status: %{customdata[0]}<br>Sesi: %{customdata[1]}<extra></extra>",
@@ -1104,7 +1408,8 @@ def page() -> None:
             xaxis={"title": "Bulan", "dtick": "M2", "tickformat": "%b<br>%Y"},
             yaxis={"title": "Murid aktif", "rangemode": "tozero"},
         )
-        st.plotly_chart(fig_growth, use_container_width=True, config={"displayModeBar": False})
+        apply_plot_theme(fig_growth)
+        st.plotly_chart(fig_growth, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
         observed_growth = growth_chart.dropna(subset=["jumlah_murid_aktif_bulanan"])
         if observed_growth.empty:
             show_insight("Belum ada data absensi untuk menyusun pertumbuhan murid bulanan.")
@@ -1147,7 +1452,8 @@ def page() -> None:
                 template="plotly_white", height=440, paper_bgcolor="#f0f8f5", plot_bgcolor="#f7fcfa",
                 margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
             )
-            st.plotly_chart(fig_class, use_container_width=True, config={"displayModeBar": False})
+            apply_plot_theme(fig_class)
+            st.plotly_chart(fig_class, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
             top_class = class_counts.iloc[-1]
             show_insight(
                 f"Kelas dengan identitas murid aktif terbanyak pada {selected_period_label} "
@@ -1179,7 +1485,8 @@ def page() -> None:
                 template="plotly_white", height=440, paper_bgcolor="#f0f8f5", plot_bgcolor="#f7fcfa",
                 margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
             )
-            st.plotly_chart(fig_subject, use_container_width=True, config={"displayModeBar": False})
+            apply_plot_theme(fig_subject)
+            st.plotly_chart(fig_subject, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
             top_subject = subject_counts.iloc[-1]
             show_insight(
                 f"Mata pelajaran dengan sesi terbanyak pada {selected_year} adalah "
@@ -1285,7 +1592,8 @@ def page() -> None:
             x=prediction_frame["Durasi aktual (menit)"],
             y=prediction_frame[challenger_name],
             mode="markers", name=f"Model fitur: {short_model_name(challenger_name)}",
-            marker={"color": COLORS["blue"], "opacity": 0.55, "size": 7},
+            marker={"color": COLORS["blue"], "opacity": 0.72, "size": 8,
+                    "line": {"color": "#16324F", "width": 0.7}},
             hovertemplate="Aktual: %{x:.0f} menit<br>Prediksi: %{y:.1f} menit<extra></extra>",
         ))
         min_axis = float(min(prediction_frame["Durasi aktual (menit)"].min(), prediction_frame[challenger_name].min()))
@@ -1304,7 +1612,8 @@ def page() -> None:
             xaxis_title="Durasi aktual (menit)", yaxis_title="Durasi prediksi (menit)",
             margin={"l": 10, "r": 10, "t": 25, "b": 10},
         )
-        st.plotly_chart(fig_regression, use_container_width=True, config={"displayModeBar": False})
+        apply_plot_theme(fig_regression)
+        st.plotly_chart(fig_regression, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
 
         selected_prediction = prediction_frame[challenger_name].astype(float)
         residuals = prediction_frame["Durasi aktual (menit)"].astype(float) - selected_prediction
@@ -1322,7 +1631,8 @@ def page() -> None:
             template="plotly_white", height=380, paper_bgcolor="#f4efff", plot_bgcolor="#fbf9ff",
             margin={"l": 10, "r": 10, "t": 10, "b": 10},
         )
-        st.plotly_chart(fig_residual, use_container_width=True, config={"displayModeBar": False})
+        apply_plot_theme(fig_residual)
+        st.plotly_chart(fig_residual, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
 
         available_importance_models = regression_result["feature_importance"]["Model"].drop_duplicates().tolist()
         if available_importance_models:
@@ -1346,7 +1656,8 @@ def page() -> None:
                 template="plotly_white", height=360, paper_bgcolor="#eef8f6", plot_bgcolor="#f8fcfb",
                 margin={"l": 10, "r": 15, "t": 10, "b": 10},
             )
-            st.plotly_chart(fig_importance, use_container_width=True, config={"displayModeBar": False})
+            apply_plot_theme(fig_importance)
+            st.plotly_chart(fig_importance, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
             st.caption(
                 "Permutation importance dihitung hanya pada validation. Nilai positif berarti pengacakan fitur "
                 "menaikkan MAE; nilai sekitar nol atau negatif menunjukkan kontribusi prediksi belum jelas."
@@ -1430,7 +1741,8 @@ def page() -> None:
             margin={"l": 10, "r": 10, "t": 10, "b": 10},
             legend={"orientation": "h", "y": -0.22},
         )
-        st.plotly_chart(fig_forecast, use_container_width=True, config={"displayModeBar": False})
+        apply_plot_theme(fig_forecast)
+        st.plotly_chart(fig_forecast, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
 
         st.markdown("**Perbandingan metode pada bulan uji yang sama**")
         st.dataframe(score_table.round(2), use_container_width=True, hide_index=True)
@@ -1509,14 +1821,16 @@ def page() -> None:
                 "murid_aktif": "Identitas murid aktif", "bulan_aktif": "Bulan aktif",
                 "cluster": "Cluster",
             },
-            color_discrete_sequence=[COLORS["blue"], COLORS["orange"], COLORS["green"], COLORS["purple"]],
+            color_discrete_sequence=CATEGORICAL_COLORS[:4],
+            symbol="cluster",
         )
         fig_cluster.update_layout(
             template="plotly_white", height=500, paper_bgcolor="#f2efff", plot_bgcolor="#faf8ff",
             xaxis={"title": "Jumlah sesi"}, yaxis={"title": "Bulan aktif"},
             margin={"l": 10, "r": 10, "t": 10, "b": 10},
         )
-        st.plotly_chart(fig_cluster, use_container_width=True, config={"displayModeBar": False})
+        apply_plot_theme(fig_cluster)
+        st.plotly_chart(fig_cluster, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
         cluster_summary = cluster_result["summary"].copy()
         for column in ["rata_sesi", "rata_jam", "rata_murid_aktif", "rata_bulan_aktif"]:
             cluster_summary[column] = cluster_summary[column].round(1)
@@ -1555,7 +1869,7 @@ def page() -> None:
         profile = pd.DataFrame([
             {"Dataset": "Absensi mentah", "Baris": len(raw), "Kolom": len(raw.columns), "Sel kosong": int(raw.isna().sum().sum())},
             {"Dataset": "Absensi clean final", "Baris": len(clean), "Kolom": len(clean.columns), "Sel kosong": int(clean.isna().sum().sum())},
-            {"Dataset": "FS dashboard", "Baris": len(fs), "Kolom": len(fs.columns), "Sel kosong": int(fs.isna().sum().sum())},
+            {"Dataset": "FS dashboard (opsional)", "Baris": len(fs), "Kolom": len(fs.columns), "Sel kosong": int(fs.isna().sum().sum())},
         ])
         st.dataframe(profile, use_container_width=True, hide_index=True)
         raw_tab, clean_tab, growth_tab = st.tabs(["Raw", "Clean", "Pertumbuhan bulanan"])
