@@ -54,6 +54,8 @@ RAW_PATH = DATA_DIR / "absensi_gabungan.csv"
 CLEAN_PATH = DATA_DIR / "absensi_clean.csv"
 FS_PATH = DATA_DIR / "fs_makasih.csv"
 GROWTH_PATH = DATA_DIR / "fs_pertumbuhan_murid_bulanan.csv"
+NOTES_PATH = DATA_DIR / "catatan_pertemuan_labeled.csv"
+NOTE_COLUMNS = {"id_catatan", "id_murid", "id_tutor", "tanggal", "sentimen"}
 MONTH_NAMES_ID = [
     "Januari", "Februari", "Maret", "April", "Mei", "Juni",
     "Juli", "Agustus", "September", "Oktober", "November", "Desember",
@@ -143,41 +145,66 @@ def parse_subject_names(value: object) -> list[str]:
     return [str(parsed).strip()] if str(parsed).strip() else []
 
 
-def apply_plot_theme(fig: go.Figure) -> go.Figure:
-    """Clear fixed theme colors so Streamlit can apply the active chart theme."""
-    fig.update_layout(
-        template=None,
-        paper_bgcolor=None,
-        plot_bgcolor=None,
-        font={"color": None},
-        legend={"bgcolor": "rgba(0,0,0,0)", "font": {"color": None}},
+def show_chart(fig: go.Figure) -> None:
+    # Streamlit handles the active theme in the browser, including live changes.
+    fig.update_layout(paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)")
+    fig.update_xaxes(automargin=True)
+    fig.update_yaxes(automargin=True)
+    st.plotly_chart(fig, use_container_width=True, theme="streamlit",
+                    config={"displayModeBar": False})
+
+
+NAVIGATION = {
+    "Ikhtisar": [
+        ("dataset", "Informasi dataset"),
+        ("periode", "Periode & ringkasan"),
+    ],
+    "Analisis": [
+        ("honor", "Honor & jenjang"),
+        ("aktivitas", "Tutor & pendaftaran"),
+        ("pertumbuhan", "Pertumbuhan murid"),
+        ("sentimen", "Sentimen pertemuan"),
+        ("kelas", "Kelas & mata pelajaran"),
+    ],
+    "Pemodelan": [
+        ("regresi", "Regresi durasi"),
+        ("forecast", "Forecast sesi"),
+        ("cluster", "Clustering tutor"),
+        ("profil", "Profil dataset"),
+    ],
+}
+
+
+def sidebar_navigation() -> None:
+    sections = []
+    for group, links in NAVIGATION.items():
+        sections.append(f'<div class="nav-group">{group}</div>')
+        for anchor, label in links:
+            sections.append(f'<a href="#{anchor}" target="_self">{html.escape(label)}</a>')
+    st.sidebar.markdown(
+        '<div class="brand">Bimbel Mumtaz</div>'
+        '<nav class="mum-nav" aria-label="Navigasi analisis">'
+        + "".join(sections) + "</nav>", unsafe_allow_html=True,
     )
-    fig.update_xaxes(
-        color=None,
-        tickfont={"color": None},
-        title_font={"color": None},
-        gridcolor=None,
-        zerolinecolor=None,
-        linecolor=None,
+
+
+def section(anchor: str, title: str) -> None:
+    st.markdown(
+        f'<div id="{anchor}" class="section-title" role="heading" aria-level="2">{html.escape(title)}</div>',
+        unsafe_allow_html=True,
     )
-    fig.update_yaxes(
-        color=None,
-        tickfont={"color": None},
-        title_font={"color": None},
-        gridcolor=None,
-        zerolinecolor=None,
-        linecolor=None,
-    )
-    return fig
+
 
 def load_uploaded_tables(uploaded_files: list[object]) -> tuple[dict[str, pd.DataFrame], list[str], list[str]]:
     aliases = {
+        NOTES_PATH.name: (NOTES_PATH.name, "catatan_pertemuan.csv"),
         "absensi_gabungan.csv": ("absensi_gabungan.csv", "absensi_raw.csv", "raw.csv"),
         "absensi_clean.csv": ("absensi_clean.csv", "clean.csv"),
         "fs_makasih.csv": ("fs_makasih.csv", "fs_babi.csv", "fs.csv"),
         "fs_pertumbuhan_murid_bulanan.csv": ("fs_pertumbuhan_murid_bulanan.csv", "pertumbuhan_murid.csv"),
     }
     required_columns = {
+        NOTES_PATH.name: NOTE_COLUMNS,
         "absensi_gabungan.csv": {
             "id", "submitted_at", "nama_tutor", "tutor_id", "nama_murid", "student_id",
             "kelas", "asal_sekolah", "sumber_pendaftaran", "mata_pelajaran", "subject_id",
@@ -230,170 +257,49 @@ def add_style() -> None:
     st.markdown(
         """
         <style>
-        /* Gunakan variabel tema Streamlit supaya seluruh halaman ikut light/dark mode. */
-        [data-testid="stAppViewContainer"], [data-testid="stMain"] {
-            background: var(--st-background-color);
-            color: var(--st-text-color);
+        .block-container {padding: 4.6rem 3.4vw 3rem; max-width: 1440px}
+        .hero-title, .brand {font-weight: 800; letter-spacing: -.035em; line-height: 1.24}
+        .hero-title {font-size: clamp(1.7rem, 3vw, 2.5rem); margin: 0 0 .25rem}
+        .hero-subtitle, .section-subtitle {font-size: .95rem; line-height: 1.55; opacity: .88}
+        .brand {font-size: 1.4rem; padding-left: .6rem; border-left: 4px solid #008782}
+        .mum-nav .nav-group {
+            font-size: .72rem; font-weight: 750; letter-spacing: .11em;
+            text-transform: uppercase; margin: 1.2rem .65rem .32rem; opacity: .82;
         }
-        [data-testid="stMarkdownContainer"],
-        [data-testid="stMarkdownContainer"] p,
-        [data-testid="stMarkdownContainer"] li,
-        [data-testid="stMarkdownContainer"] label,
-        [data-testid="stText"],
-        [data-testid="stCaptionContainer"] {
-            color: var(--st-text-color);
+        .mum-nav a[href] {
+            display: block; color: inherit; text-decoration: none; font-weight: 520;
+            padding: .4rem .65rem; border-radius: .45rem; font-size: .94rem;
         }
-        .block-container {
-            padding-top: 3.25rem;
-            padding-bottom: 3rem;
-            max-width: 1480px;
-        }
-        .hero-title {
-            display: block;
-            max-width: 100%;
-            padding-top: .18em;
-            font-size: clamp(1.45rem, 2.8vw, 2.45rem);
-            font-weight: 850;
-            line-height: 1.28;
-            color: var(--st-text-color);
-            letter-spacing: -.025em;
-            overflow-wrap: anywhere;
-        }
-        .hero-subtitle {
-            color: var(--st-text-color);
-            opacity: .82;
-            font-size: 1rem;
-            margin: .5rem 0 1.5rem;
-        }
+        .mum-nav a:hover, .mum-nav a:focus-visible {background: rgba(0,133,160,.14); text-decoration: underline}
+        .mum-nav a:focus-visible {outline: 2px solid currentColor}
         .section-title {
-            font-size: 1.28rem;
-            font-weight: 820;
-            margin: 2rem 0 .45rem;
-            padding-left: .7rem;
-            border-left: 5px solid var(--st-primary-color);
-            color: var(--st-text-color);
-        }
-        .section-subtitle {
-            color: var(--st-text-color);
-            opacity: .82;
-            font-size: .9rem;
-            margin-bottom: .8rem;
+            padding: 0 0 0 .72rem; margin: 1.8rem 0 .35rem; line-height: 1.3;
+            font-size: 1.32rem; font-weight: 750; border-left: 4px solid #008782;
+            scroll-margin-top: 5rem;
         }
         .note, .success-note {
-            background: var(--st-secondary-background-color);
-            border-left: 4px solid var(--st-primary-color);
-            border-radius: 10px;
-            padding: .95rem 1rem;
-            color: var(--st-text-color);
-            line-height: 1.6;
-            font-size: .92rem;
-            margin: .55rem 0 1.1rem;
-        }
-        .success-note { border-left-color: var(--st-green-color); }
-
-        /* Sidebar dan expander memakai warna tema standar, tanpa gradient paksa. */
-        [data-testid="stSidebar"] {
-            background: var(--st-background-color);
-            color: var(--st-text-color);
-        }
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"],
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] p,
-        [data-testid="stSidebar"] [data-testid="stMarkdownContainer"] label,
-        [data-testid="stSidebar"] [data-testid="stCaptionContainer"],
-        [data-testid="stSidebar"] [data-testid="stText"] {
-            color: var(--st-text-color);
-        }
-        [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] {
-            background: var(--st-secondary-background-color);
-            border-color: var(--st-border-color);
-        }
-        [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] * {
-            color: var(--st-text-color);
+            background: rgba(0,128,152,.08); border-left: 3px solid #008782;
+            border-radius: .55rem; padding: .85rem 1rem; line-height: 1.55;
+            font-size: .93rem; margin: .35rem 0 .8rem;
         }
         [data-testid="stMetric"] {
-            min-height: 112px;
-            background: var(--st-secondary-background-color) !important;
-            border: 1px solid var(--st-border-color);
-            border-radius: 16px;
-            padding: 1rem 1.05rem;
-            box-shadow: 0 8px 20px rgba(10,25,40,.10);
+            background: rgba(72,130,170,.075); border: 1px solid rgba(95,136,164,.26);
+            border-radius: 14px; padding: .9rem 1rem; min-height: 106px;
         }
-        [data-testid="stMetricLabel"],
-        [data-testid="stMetricLabel"] p {
-            color: var(--st-text-color) !important;
-            opacity: .9;
-            font-weight: 680;
-        }
-        [data-testid="stMetricValue"],
         [data-testid="stMetricValue"] div {
-            color: var(--st-text-color) !important;
-            font-weight: 820;
-            overflow-wrap: anywhere;
+            font-size: clamp(1.18rem,1.95vw,1.85rem); font-weight: 750;
+            white-space: normal; overflow-wrap: anywhere; line-height: 1.3;
         }
-        [data-testid="stPlotlyChart"] {
-            background: var(--st-secondary-background-color);
-            border: 1px solid var(--st-border-color);
-            border-radius: 16px;
-            padding: .5rem;
-            box-shadow: 0 6px 16px rgba(10,25,40,.08);
-        }
-        .sidebar-brand {
-            font-size: 1.35rem;
-            font-weight: 850;
-            color: var(--st-text-color);
-            letter-spacing: .04em;
-            line-height: 1.15;
-        }
-        .sidebar-kicker {
-            display: inline-block;
-            color: var(--st-primary-color);
-            text-transform: uppercase;
-            letter-spacing: .13em;
-            font-size: .68rem;
-            font-weight: 800;
-            margin-bottom: .45rem;
-        }
-        .sidebar-copy {
-            color: var(--st-text-color);
-            font-size: .88rem;
-            line-height: 1.55;
-            margin-top: .8rem;
-        }
-        .sidebar-chip {
-            display: inline-block;
-            background: var(--st-secondary-background-color);
-            border: 1px solid var(--st-border-color);
-            color: var(--st-text-color);
-            padding: .35rem .65rem;
-            border-radius: 999px;
-            font-size: .75rem;
-            margin: .65rem .25rem 0 0;
-        }
-        [data-testid="stVerticalBlockBorderWrapper"] {
-            background: var(--st-secondary-background-color);
-            border: 1px solid var(--st-border-color);
-            border-radius: 16px;
-            padding: .35rem .85rem .1rem;
-            box-shadow: 0 6px 18px rgba(10,25,40,.06);
-        }
-        .period-pill {
-            color: var(--st-text-color);
-            background: var(--st-secondary-background-color);
-            border: 1px solid var(--st-border-color);
-            border-radius: 12px;
-            padding: .65rem .8rem;
-            margin-top: 1.75rem;
-            font-weight: 700;
-        }
-        div[data-testid="stSelectbox"] label,
-        div[data-testid="stFileUploader"] label {
-            color: var(--st-text-color) !important;
-            font-weight: 700;
+        .period-pill {padding: .52rem .8rem; background: rgba(0,133,160,.1);
+                      margin-top: 1.7rem; border-radius: .5rem; font-weight: 600}
+        @media(max-width: 700px) {
+            .block-container {padding-inline: 1rem}
+            .period-pill {margin-top: 0}
         }
         </style>
-        """,
-        unsafe_allow_html=True,
+        """, unsafe_allow_html=True,
     )
+
 
 SOURCE_CLOCK_RE = r"(?:\d{3,4}|\d{1,2}\s*[:.,]\s*\d{2}|\d{1,2}\s+\d{2})"
 SOURCE_RANGE_RE = re.compile(rf"^\s*({SOURCE_CLOCK_RE})\s*(?:-|\u2013|\u2014|s/d|sd|sampai|')\s*({SOURCE_CLOCK_RE})\s*[\"'.,;/ ]*\s*$", re.I)
@@ -982,6 +888,7 @@ def build_forecast(data: pd.DataFrame) -> dict[str, object] | None:
         "complete_month_count": int(complete_months.shape[0]),
     }
 
+@st.cache_data(show_spinner=False)
 def build_tutor_clusters(data: pd.DataFrame) -> dict[str, object] | None:
     tutor_summary = (
         data.groupby(["tutor_id", "nama_tutor"], as_index=False)
@@ -1050,45 +957,206 @@ def build_tutor_clusters(data: pd.DataFrame) -> dict[str, object] | None:
         "silhouette": best_score,
     }
 
+def format_share(value: float) -> str:
+    return f"{value:.1%}".replace(".", ",")
+
+
+def note_summary(notes: pd.DataFrame, clean: pd.DataFrame, role: str) -> pd.DataFrame:
+    student = role == "Murid"
+    column = "id_murid" if student else "id_tutor"
+    reference = "student_id" if student else "tutor_id"
+    name = "nama_murid" if student else "nama_tutor"
+
+    # One observation per note. Look up names only after counting by ID.
+    summary = notes.groupby(column).agg(
+        Positif=("positive", "sum"), Total=("id_catatan", "size")
+    )
+    summary["Persentase"] = summary["Positif"] / summary["Total"]
+    lookup = clean.sort_values("lesson_date").copy()
+    lookup.index = normalized_text(lookup[reference]).str.replace("-", "", regex=False)
+    lookup = lookup.loc[~lookup.index.duplicated(keep="last")]
+    labels = lookup[name].reindex(summary.index).astype("string").fillna("").str.strip()
+    codes = summary.index.to_series().str[:8]
+    labels = labels.where(labels.ne(""), role + " " + codes)
+    if student:
+        grade = lookup["education_level"].reindex(summary.index).astype("string").fillna("")
+        same_name = labels.duplicated(keep=False) & grade.ne("")
+        labels.loc[same_name] = labels[same_name] + " · " + grade[same_name]
+    repeated = labels.duplicated(keep=False)
+    labels.loc[repeated] = labels[repeated] + " · " + codes[repeated]
+    summary[role] = labels
+    return summary.sort_values(["Positif", "Total", role], ascending=[False, False, True])
+
+
+def sentiment_bars(positive: int, total: int, group: str) -> None:
+    counts = [positive, total - positive]
+    labels = [f"{format_int(n)}  ({format_share(n / total)})" for n in counts]
+    fig = go.Figure(go.Bar(
+        name=group, x=counts, y=["Positif", "Negatif"], orientation="h",
+        marker_color=[COLORS["blue"], COLORS["orange"]],
+        text=labels, textposition="outside", cliponaxis=False,
+        hovertemplate="%{y} · %{text}<extra></extra>",
+    ))
+    fig.update_yaxes(autorange="reversed")
+    fig.update_xaxes(range=[0, max(counts) * 1.08], tickformat="d",
+                     dtick=1 if max(counts) <= 6 else None, title="Jumlah catatan")
+    fig.update_layout(height=225, bargap=.42, margin=dict(l=0, r=100, t=10, b=0))
+    show_chart(fig)
+
+
+@st.fragment
+def render_sentiment(notes: pd.DataFrame, clean: pd.DataFrame) -> None:
+    section("sentimen", "Sentimen catatan pertemuan")
+    if notes.empty:
+        st.info("Belum ada catatan. Unggah catatan_pertemuan_labeled.csv lewat sidebar.")
+        return
+    missing = NOTE_COLUMNS.difference(notes.columns)
+    if missing:
+        st.warning("Kolom catatan yang belum tersedia: " + ", ".join(sorted(missing)))
+        return
+
+    data = notes.copy()
+    for col in ("id_murid", "id_tutor"):
+        data[col] = normalized_text(data[col]).str.replace("-", "", regex=False)
+    data["id_catatan"] = normalized_text(data["id_catatan"])
+    data["tanggal"] = pd.to_datetime(data["tanggal"], errors="coerce")
+    data["sentimen"] = normalized_text(data["sentimen"])
+    valid = (
+        data["id_catatan"].ne("") & data["tanggal"].notna()
+        & data["sentimen"].isin(["positif", "negatif"])
+    )
+    data = data.loc[valid].drop_duplicates("id_catatan").copy()
+    if len(data) < len(notes):
+        st.warning(f"{len(notes) - len(data)} baris dilewati karena ID berulang, ID kosong, tanggal tidak valid, atau label tidak dikenali.")
+    if data.empty:
+        st.info("Tidak ada catatan dengan tanggal dan label yang bisa dihitung.")
+        return
+
+    data["positive"] = data["sentimen"].eq("positif").astype(int)
+    months = data["tanggal"].dt.strftime("%Y-%m")
+    st.caption(
+        f"Catatan tersedia dari {data['tanggal'].min():%d/%m/%Y} sampai {data['tanggal'].max():%d/%m/%Y}. "
+        "Filter di bagian ini berlaku khusus untuk catatan pertemuan."
+    )
+    filters = st.columns([1.1, .85, 1.55])
+    period = filters[0].selectbox(
+        "Periode catatan", ["all", *sorted(months.unique())],
+        format_func=lambda m: "Semua catatan" if m == "all" else format_month(m),
+    )
+    if period != "all":
+        data = data.loc[months.eq(period)]
+    role = filters[1].selectbox("Lihat per", ["Murid", "Tutor"])
+    grouped = note_summary(data, clean, role)
+    available = grouped.drop(index="", errors="ignore")
+    names = available.sort_values(role)[role].to_dict()
+    selected = filters[2].selectbox(
+        f"Pilih {role.lower()}", ["", *names],
+        format_func=lambda key: names.get(key, "Lihat peringkat"),
+    )
+    count, total = int(data["positive"].sum()), len(data)
+    left, right = st.columns(2, gap="large")
+    with left:
+        st.markdown("#### Total sentimen")
+        sentiment_bars(count, total, "Total")
+        show_insight(
+            f"{format_int(count)} dari {format_int(total)} catatan berlabel positif "
+            f"({format_share(count / total)})."
+        )
+    with right:
+        if selected in names:
+            row = available.loc[selected]
+            st.markdown(f"#### Sentimen per {role.lower()}")
+            sentiment_bars(int(row["Positif"]), int(row["Total"]), role)
+            show_insight(
+                f"{row[role]} · {row['Positif']} dari {row['Total']} catatan positif "
+                f"({format_share(row['Persentase'])})."
+            )
+        elif not available.empty:
+            top = available.head(5)
+            st.markdown(f"#### Catatan positif per {role.lower()}")
+            fig = go.Figure(go.Bar(
+                x=top["Positif"], y=top[role], orientation="h", marker_color=COLORS["blue"],
+                text=[f"{p} dari {t}" for p, t in zip(top["Positif"], top["Total"])],
+                textposition="outside", cliponaxis=False,
+                hovertemplate="%{y}<br>Positif · %{text}<extra></extra>",
+            ))
+            fig.update_layout(height=225, margin=dict(l=0, r=90, t=10, b=0))
+            fig.update_yaxes(autorange="reversed", type="category")
+            fig.update_xaxes(range=[0, max(1, top["Positif"].max() * 1.09)],
+                             title="Catatan positif", dtick=1 if top["Positif"].max() <= 6 else None)
+            show_chart(fig)
+            with_positive = int(available["Positif"].gt(0).sum())
+            show_insight(
+                f"{with_positive} dari {len(available)} ID {role.lower()} memiliki setidaknya "
+                f"satu catatan positif. Grafik menampilkan {len(top)} teratas."
+            )
+        else:
+            st.info("ID individu belum tersedia.")
+    if "" in grouped.index:
+        st.caption(f"{grouped.at['', 'Total']} catatan tanpa ID {role.lower()} hanya masuk hitungan total.")
+    st.caption(
+        "Setiap catatan dihitung sekali, termasuk yang terkait absensi berstatus perlu revisi. "
+        "Label menunjukkan sentimen isi catatan. Jumlahnya dipengaruhi frekuensi pertemuan."
+    )
+    with st.expander(f"Rincian semua {role.lower()} ({len(available)})"):
+        table = available[[role, "Positif", "Total"]].copy()
+        table["Negatif"] = table["Total"] - table["Positif"]
+        table["Positif (%)"] = (100 * available["Persentase"]).round(1)
+        st.dataframe(table[[role, "Positif", "Negatif", "Total", "Positif (%)"]],
+                     hide_index=True, use_container_width=True)
+
+
 def page() -> None:
     st.set_page_config(
-        page_title="Dashboard Absensi Bimbel",
-        page_icon=" ",
+        page_title="Bimbel Mumtaz | Analisis absensi",
         layout="wide",
         initial_sidebar_state="expanded",
     )
     add_style()
+    sidebar_navigation()
 
     raw = load_csv(str(RAW_PATH), mtime(RAW_PATH)) if RAW_PATH.is_file() else pd.DataFrame()
     clean = load_csv(str(CLEAN_PATH), mtime(CLEAN_PATH)) if CLEAN_PATH.is_file() else pd.DataFrame()
     fs = load_csv(str(FS_PATH), mtime(FS_PATH)) if FS_PATH.is_file() else pd.DataFrame()
     growth = load_csv(str(GROWTH_PATH), mtime(GROWTH_PATH)) if GROWTH_PATH.is_file() else pd.DataFrame()
 
+    notes = pd.DataFrame()
+    notes_error = False
+    if NOTES_PATH.is_file():
+        try:
+            notes = load_csv(str(NOTES_PATH), mtime(NOTES_PATH))
+        except (OSError, UnicodeError, pd.errors.ParserError, pd.errors.EmptyDataError):
+            notes_error = True
+
     with st.sidebar.expander("Unggah data terbaru", expanded=False):
         st.caption(
             "Unggah CSV untuk memperbarui data absensi, data bersih, "
-            "ringkasan dashboard, atau pertumbuhan murid."
+            "ringkasan dashboard, pertumbuhan murid, atau sentimen pertemuan."
         )
         uploaded_files = st.file_uploader(
             "File CSV", type=["csv"], accept_multiple_files=True,
             help="File menggantikan data dashboard hanya selama sesi ini. Tidak menimpa file project.",
             key="updated_dashboard_csv",
         )
-        st.caption("Untuk perubahan absensi yang konsisten, unggah raw dan clean terbaru bersamaan.")
+        st.caption("Untuk sentimen, gunakan catatan_pertemuan_labeled.csv. Unggahan hanya berlaku di sesi ini.")
 
     uploaded_tables, upload_errors, unknown_uploads = load_uploaded_tables(uploaded_files or [])
     dataset_by_name = {
+        NOTES_PATH.name: "notes",
         "absensi_gabungan.csv": "raw",
         "absensi_clean.csv": "clean",
         "fs_makasih.csv": "fs",
         "fs_pertumbuhan_murid_bulanan.csv": "growth",
     }
-    current_tables = {"raw": raw, "clean": clean, "fs": fs, "growth": growth}
+    current_tables = {"raw": raw, "clean": clean, "fs": fs, "growth": growth, "notes": notes}
     for filename, frame in uploaded_tables.items():
         current_tables[dataset_by_name[filename]] = frame
     raw, clean, fs, growth = (
         current_tables["raw"], current_tables["clean"], current_tables["fs"], current_tables["growth"]
     )
+    notes = current_tables["notes"]
+    if notes_error and NOTES_PATH.name not in uploaded_tables:
+        st.sidebar.warning("CSV catatan pertemuan tidak dapat dibaca. Unggah ulang dalam format UTF-8.")
     if uploaded_tables:
         st.sidebar.success(
             "Data sementara dimuat: " + ", ".join(uploaded_tables.keys())
@@ -1131,6 +1199,7 @@ def page() -> None:
         st.error(f"Kolom wajib tidak ada di absensi_clean.csv: {', '.join(missing_columns)}")
         st.stop()
 
+    clean_csv = clean
     clean = clean.copy()
     clean["lesson_date"] = pd.to_datetime(clean["lesson_date"], errors="coerce")
     clean = clean.dropna(subset=["lesson_date"]).copy()
@@ -1158,28 +1227,17 @@ def page() -> None:
         st.stop()
     default_year = years[-1]
 
-    with st.sidebar:
-        st.markdown('<div class="sidebar-kicker">DATA SCIENCE</div>', unsafe_allow_html=True)
-        st.markdown('<div class="sidebar-brand">BIMBEL MUMTAZ<br>Dashboard</div>', unsafe_allow_html=True)
-        st.markdown(
-            '<div class="sidebar-copy">Eksplorasi bisnis dan model analitik dari data absensi les.</div>',
-            unsafe_allow_html=True,
-        )
+    st.markdown('<div class="hero-title">Analisis absensi Bimbel Mumtaz</div>', unsafe_allow_html=True)
+    st.caption(f"Data sesi {clean['lesson_date'].min():%d/%m/%Y} – {clean['lesson_date'].max():%d/%m/%Y}")
 
-    st.markdown('<div class="hero-title">Analisis Data Absensi Bimbel</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="hero-subtitle">Ringkasan operasional dan hasil pemodelan berdasarkan data les.</div>',
-        unsafe_allow_html=True,
-    )
+    section("dataset", "Informasi dataset")
+    raw_card, clean_card, columns_card, null_card = st.columns(4)
+    raw_card.metric("Baris mentah", format_int(len(raw)))
+    clean_card.metric("Baris bersih", format_int(len(clean_csv)))
+    columns_card.metric("Kolom data bersih", format_int(len(clean_csv.columns)))
+    null_card.metric("Sel kosong", format_int(int(clean_csv.isna().sum().sum())))
 
-    st.markdown('<div class="section-title">Informasi Dataset</div>', unsafe_allow_html=True)
-    raw_card, clean_card, columns_card, null_card = st.columns(4, gap="large")
-    raw_card.metric("Baris dataset mentah", format_int(len(raw)))
-    clean_card.metric("Baris clean final", format_int(len(clean)))
-    columns_card.metric("Kolom clean final", format_int(len(clean.columns)))
-    null_card.metric("Sel kosong di clean", format_int(int(clean.isna().sum().sum())))
-
-    st.markdown('<div class="section-title">Filter periode</div>', unsafe_allow_html=True)
+    section("periode", "Filter periode")
     with st.container(border=True):
         year_col, scope_col, month_col = st.columns([1, 1.25, 1.7], gap="large")
         with year_col:
@@ -1220,7 +1278,7 @@ def page() -> None:
     sessions_value = selected_sessions["id"].nunique()
     gross_value = selected_sessions["gross_pay_idr"].sum(min_count=1)
 
-    st.markdown('<div class="section-title">Ringkasan periode</div>', unsafe_allow_html=True)
+    st.markdown("#### Ringkasan periode")
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Tutor aktif pada periode", format_int(active_tutors_value))
     k2.metric("Murid aktif pada periode", format_int(active_students_value))
@@ -1230,11 +1288,7 @@ def page() -> None:
         f"Periode terpilih: {selected_period_label}. Murid aktif dihitung dari pasangan nama dan sekolah unik."
     )
 
-    st.markdown('<div class="section-title">Pendapatan per bulan</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class="section-subtitle">Honor kotor tutor, biaya admin, dan honor bersih tutor — bukan omzet tagihan murid.</div>',
-        unsafe_allow_html=True,
-    )
+    section("honor", "Honor tutor dan komposisi murid")
     monthly_pay = (
         clean.loc[clean["year"].eq(selected_year)]
         .groupby("month_year", as_index=False)[["gross_pay_idr", "admin_fee_idr", "net_pay_idr"]]
@@ -1251,24 +1305,25 @@ def page() -> None:
         ("net_pay_idr", "Honor bersih tutor", COLORS["net"], "dot", "diamond"),
     ]:
         fig_pay.add_trace(go.Scatter(
-            x=month_labels, y=monthly_pay[column], name=label,
+            x=month_labels, y=monthly_pay[column] / 1_000_000, name=label,
+            customdata=monthly_pay[column].map(format_rupiah).tolist(),
             mode="lines+markers", line={"color": color, "width": 3, "dash": dash},
             marker={"symbol": symbol, "size": 8},
             connectgaps=False,
-            hovertemplate=f"%{{x}}<br>{label}: Rp %{{y:,.0f}}<extra></extra>",
+            hovertemplate=f"%{{x}}<br>{label} · %{{customdata}}<extra></extra>",
         ))
     fig_pay.update_layout(
-        template="plotly_white", height=440, hovermode="x unified",
-        paper_bgcolor="#fff8ef", plot_bgcolor="#fffaf4",
+        height=420, hovermode="x unified",
         margin={"l": 10, "r": 10, "t": 18, "b": 10},
         legend={"orientation": "h", "y": -0.22},
-        yaxis={"title": "Rupiah", "tickformat": ",.0f", "tickprefix": "Rp "},
+        yaxis={"title": "Juta rupiah", "rangemode": "tozero"},
         xaxis={"title": "Bulan"},
     )
     pay_left, pay_right = st.columns([1.65, 1.2], gap="large")
     with pay_left:
-        apply_plot_theme(fig_pay)
-        st.plotly_chart(fig_pay, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+        st.markdown("#### Honor tutor per bulan")
+        st.caption(f"Tahun {selected_year} · Dalam juta rupiah")
+        show_chart(fig_pay)
         observed_pay = monthly_pay.dropna(subset=["gross_pay_idr"])
         if not observed_pay.empty:
             peak_month = str(observed_pay["gross_pay_idr"].idxmax())
@@ -1283,11 +1338,8 @@ def page() -> None:
             show_insight("Belum ada sesi dengan nilai honor yang tercatat pada tahun ini.")
 
     with pay_right:
-        st.markdown('<div class="section-title" style="margin-top:0">Komposisi murid per jenjang</div>', unsafe_allow_html=True)
-        st.markdown(
-            f'<div class="section-subtitle">PAUD/TK sampai SMA — {html.escape(selected_period_label)}</div>',
-            unsafe_allow_html=True,
-        )
+        st.markdown("#### Komposisi murid per jenjang")
+        st.caption(selected_period_label)
         students = selected_sessions.drop_duplicates("student_id").copy()
         students["jenjang"] = students["education_level"].map(education_band)
         composition = (
@@ -1300,34 +1352,32 @@ def page() -> None:
             fig_comp = px.pie(
                 composition, names="jenjang", values="jumlah", hole=0.58,
                 color="jenjang",
-                color_discrete_sequence=[
-                    CATEGORICAL_COLORS[0], CATEGORICAL_COLORS[1], CATEGORICAL_COLORS[2],
-                    CATEGORICAL_COLORS[3], CATEGORICAL_COLORS[4],
-                ],
+                color_discrete_map=dict(zip(
+                    ["PAUD–TK", "SD 1–3", "SD 4–6", "SMP", "SMA", "Lainnya"],
+                    CATEGORICAL_COLORS,
+                )),
             )
             fig_comp.update_traces(
-                textposition="outside", textinfo="label+percent",
+                textposition="outside", textinfo="label+percent", automargin=True,
                 marker={"line": {"color": "#FFFFFF", "width": 1.5}},
                 hovertemplate="%{label}<br>%{value} identitas<extra></extra>",
             )
             fig_comp.update_layout(
-                template="plotly_white", height=400, paper_bgcolor="#f8f3ff", plot_bgcolor="#fcfaff",
-                margin={"l": 5, "r": 5, "t": 5, "b": 5},
-                legend={"orientation": "h", "y": -0.13, "font": {"size": 10}},
-                uniformtext={"minsize": 9, "mode": "hide"},
+                height=420, showlegend=False, margin=dict(l=62, r=62, t=35, b=35),
+                uniformtext={"minsize": 10, "mode": "hide"},
             )
-            apply_plot_theme(fig_comp)
-            st.plotly_chart(fig_comp, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+            show_chart(fig_comp)
             leading_band = composition.iloc[0]
             show_insight(
                 f"Jenjang dengan identitas murid aktif terbanyak pada {selected_period_label} "
                 f"adalah {leading_band['jenjang']} ({format_int(leading_band['jumlah'])} ID murid)."
             )
 
+    section("aktivitas", "Aktivitas tutor dan sumber pendaftaran")
     row_tutor, row_source = st.columns(2, gap="large")
     with row_tutor:
-        st.markdown('<div class="section-title">Tutor dengan sesi terbanyak</div>', unsafe_allow_html=True)
-        st.markdown('<div class="section-subtitle">Peringkat pada periode terpilih</div>', unsafe_allow_html=True)
+        st.markdown("#### Tutor dengan sesi terbanyak")
+        st.caption(selected_period_label)
         tutor_rank = (
             selected_sessions.groupby(["tutor_id", "nama_tutor"])["id"].nunique()
             .sort_values(ascending=False).head(6).sort_values()
@@ -1343,11 +1393,10 @@ def page() -> None:
             )
             fig_tutor.update_traces(texttemplate="%{x}", textposition="outside", cliponaxis=False)
             fig_tutor.update_layout(
-                template="plotly_white", height=440, paper_bgcolor="#f0f6ff", plot_bgcolor="#f8fbff",
-                margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
+                height=440,
+                margin={"l": 5, "r": 42, "t": 5, "b": 5}, showlegend=False,
             )
-            apply_plot_theme(fig_tutor)
-            st.plotly_chart(fig_tutor, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+            show_chart(fig_tutor)
             top_tutor = tutor_rank.iloc[-1]
             show_insight(
                 f"Tutor dengan sesi terbanyak pada {selected_period_label} adalah "
@@ -1355,8 +1404,8 @@ def page() -> None:
             )
 
     with row_source:
-        st.markdown('<div class="section-title">Sumber pendaftaran murid</div>', unsafe_allow_html=True)
-        st.markdown('<div class="section-subtitle">Identitas murid unik per kanal</div>', unsafe_allow_html=True)
+        st.markdown("#### Sumber pendaftaran murid")
+        st.caption("Seluruh periode · Satu kanal per ID murid")
         source_students = (
             clean.drop_duplicates("student_id")
             .groupby("sumber_pendaftaran")["student_id"].nunique()
@@ -1373,11 +1422,10 @@ def page() -> None:
             )
             fig_source.update_traces(texttemplate="%{x}", textposition="outside", cliponaxis=False)
             fig_source.update_layout(
-                template="plotly_white", height=440, paper_bgcolor="#f5efff", plot_bgcolor="#fbf8ff",
-                margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
+                height=440,
+                margin={"l": 5, "r": 42, "t": 5, "b": 5}, showlegend=False,
             )
-            apply_plot_theme(fig_source)
-            st.plotly_chart(fig_source, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+            show_chart(fig_source)
             top_source = source_students.iloc[-1]
             show_insight(
                 f"Kanal dengan identitas murid terbanyak adalah {top_source['sumber_pendaftaran']} "
@@ -1385,8 +1433,8 @@ def page() -> None:
             )
 
     with st.container():
-        st.markdown('<div class="section-title">Pertumbuhan jumlah siswa</div>', unsafe_allow_html=True)
-        st.markdown('<div class="section-subtitle">Murid aktif per bulan, 2025–2026</div>', unsafe_allow_html=True)
+        section("pertumbuhan", "Pertumbuhan murid")
+        st.markdown('<div class="section-subtitle">Murid aktif per bulan · Seluruh periode</div>', unsafe_allow_html=True)
         growth_chart = growth.copy()
         growth_chart["tanggal_bulan"] = pd.to_datetime(growth_chart["bulan_les"] + "-01", errors="coerce")
         growth_chart = growth_chart.sort_values("tanggal_bulan")
@@ -1403,13 +1451,12 @@ def page() -> None:
             hovertemplate="%{x|%b %Y}<br>Murid aktif: %{y}<br>Status: %{customdata[0]}<br>Sesi: %{customdata[1]}<extra></extra>",
         ))
         fig_growth.update_layout(
-            template="plotly_white", height=460, paper_bgcolor="#edf8f3", plot_bgcolor="#f6fcf8",
+            height=460,
             margin={"l": 5, "r": 5, "t": 5, "b": 5}, showlegend=False,
             xaxis={"title": "Bulan", "dtick": "M2", "tickformat": "%b<br>%Y"},
             yaxis={"title": "Murid aktif", "rangemode": "tozero"},
         )
-        apply_plot_theme(fig_growth)
-        st.plotly_chart(fig_growth, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+        show_chart(fig_growth)
         observed_growth = growth_chart.dropna(subset=["jumlah_murid_aktif_bulanan"])
         if observed_growth.empty:
             show_insight("Belum ada data absensi untuk menyusun pertumbuhan murid bulanan.")
@@ -1425,14 +1472,13 @@ def page() -> None:
                 f"murid aktif; data sesi sampai {latest_day:%d %b %Y}).{partial_note}"
             )
 
-    st.markdown('<div class="section-title">Analisis tambahan</div>', unsafe_allow_html=True)
-    st.markdown(
-        '<div class=</div>',
-        unsafe_allow_html=True,
-    )
+    render_sentiment(notes, clean)
+
+    section("kelas", "Kelas dan mata pelajaran")
     class_col, subject_col = st.columns(2)
     with class_col:
-        st.markdown("#### Distribusi identitas murid per kelas")
+        st.markdown("#### Murid aktif per kelas")
+        st.caption(selected_period_label)
         class_counts = (
             selected_sessions.drop_duplicates("student_id")
             .groupby("education_level")["student_id"].nunique()
@@ -1449,11 +1495,10 @@ def page() -> None:
             )
             fig_class.update_traces(texttemplate="%{x}", textposition="outside", cliponaxis=False)
             fig_class.update_layout(
-                template="plotly_white", height=440, paper_bgcolor="#f0f8f5", plot_bgcolor="#f7fcfa",
-                margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
+                height=440,
+                margin={"l": 5, "r": 42, "t": 5, "b": 5}, showlegend=False,
             )
-            apply_plot_theme(fig_class)
-            st.plotly_chart(fig_class, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+            show_chart(fig_class)
             top_class = class_counts.iloc[-1]
             show_insight(
                 f"Kelas dengan identitas murid aktif terbanyak pada {selected_period_label} "
@@ -1461,6 +1506,7 @@ def page() -> None:
             )
     with subject_col:
         st.markdown("#### Mata pelajaran paling sering diajarkan")
+        st.caption(f"Tahun {selected_year}")
         subject_rows: list[dict[str, object]] = []
         year_sessions = clean.loc[clean["year"].eq(selected_year)]
         for _, row in year_sessions.iterrows():
@@ -1482,18 +1528,17 @@ def page() -> None:
             )
             fig_subject.update_traces(texttemplate="%{x}", textposition="outside", cliponaxis=False)
             fig_subject.update_layout(
-                template="plotly_white", height=440, paper_bgcolor="#f0f8f5", plot_bgcolor="#f7fcfa",
-                margin={"l": 5, "r": 20, "t": 5, "b": 5}, showlegend=False,
+                height=440,
+                margin={"l": 5, "r": 42, "t": 5, "b": 5}, showlegend=False,
             )
-            apply_plot_theme(fig_subject)
-            st.plotly_chart(fig_subject, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+            show_chart(fig_subject)
             top_subject = subject_counts.iloc[-1]
             show_insight(
                 f"Mata pelajaran dengan sesi terbanyak pada {selected_year} adalah "
                 f"{top_subject['nama_mata_pelajaran']} ({format_int(top_subject['jumlah_sesi'])} sesi-mapel)."
             )
 
-    st.markdown('<div class="section-title">Eksperimen regresi durasi sesi</div>', unsafe_allow_html=True)
+    section("regresi", "Regresi durasi sesi")
     st.markdown(
         '<div class="section-subtitle">Target dibentuk ulang dari interval absensi mentah. Split kronologis, praproses fit hanya di train, dan pemilihan model memakai validation.</div>',
         unsafe_allow_html=True,
@@ -1608,12 +1653,11 @@ def page() -> None:
             annotation_text=f"Baseline median {baseline_value:.0f} menit",
         )
         fig_regression.update_layout(
-            template="plotly_white", height=440, paper_bgcolor="#eaf3ff", plot_bgcolor="#f7fbff",
+            height=440,
             xaxis_title="Durasi aktual (menit)", yaxis_title="Durasi prediksi (menit)",
             margin={"l": 10, "r": 10, "t": 25, "b": 10},
         )
-        apply_plot_theme(fig_regression)
-        st.plotly_chart(fig_regression, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+        show_chart(fig_regression)
 
         selected_prediction = prediction_frame[challenger_name].astype(float)
         residuals = prediction_frame["Durasi aktual (menit)"].astype(float) - selected_prediction
@@ -1628,11 +1672,10 @@ def page() -> None:
         )
         fig_residual.add_hline(y=0, line_dash="dash", line_color="#65758b")
         fig_residual.update_layout(
-            template="plotly_white", height=380, paper_bgcolor="#f4efff", plot_bgcolor="#fbf9ff",
+            height=380,
             margin={"l": 10, "r": 10, "t": 10, "b": 10},
         )
-        apply_plot_theme(fig_residual)
-        st.plotly_chart(fig_residual, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+        show_chart(fig_residual)
 
         available_importance_models = regression_result["feature_importance"]["Model"].drop_duplicates().tolist()
         if available_importance_models:
@@ -1653,11 +1696,10 @@ def page() -> None:
                 color_discrete_sequence=[COLORS["teal"]],
             )
             fig_importance.update_layout(
-                template="plotly_white", height=360, paper_bgcolor="#eef8f6", plot_bgcolor="#f8fcfb",
+                height=360,
                 margin={"l": 10, "r": 15, "t": 10, "b": 10},
             )
-            apply_plot_theme(fig_importance)
-            st.plotly_chart(fig_importance, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+            show_chart(fig_importance)
             st.caption(
                 "Permutation importance dihitung hanya pada validation. Nilai positif berarti pengacakan fitur "
                 "menaikkan MAE; nilai sekitar nol atau negatif menunjukkan kontribusi prediksi belum jelas."
@@ -1691,7 +1733,7 @@ def page() -> None:
             f"Validation dimulai {regression_result['validation_start']:%d %b %Y}; tanggal tidak dicampur antar split."
         )
 
-    st.markdown('<div class="section-title">Forecast jumlah sesi</div>', unsafe_allow_html=True)
+    section("forecast", "Forecast jumlah sesi")
     st.markdown(
         '<div class="section-subtitle">Evaluasi walk-forward pada bulan lengkap: Naive, rata-rata tiga bulan, dan tren linear. Bulan parsial atau tanpa data tidak diperlakukan sebagai nol.</div>',
         unsafe_allow_html=True,
@@ -1736,13 +1778,12 @@ def page() -> None:
             hovertemplate="%{x|%b %Y}<br>Estimasi: %{y:.1f} sesi<extra></extra>",
         ))
         fig_forecast.update_layout(
-            template="plotly_white", height=460, paper_bgcolor="#f4f8ff", plot_bgcolor="#f9fbff",
+            height=460,
             hovermode="x unified", xaxis_title="Bulan", yaxis_title="Jumlah sesi",
             margin={"l": 10, "r": 10, "t": 10, "b": 10},
             legend={"orientation": "h", "y": -0.22},
         )
-        apply_plot_theme(fig_forecast)
-        st.plotly_chart(fig_forecast, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+        show_chart(fig_forecast)
 
         st.markdown("**Perbandingan metode pada bulan uji yang sama**")
         st.dataframe(score_table.round(2), use_container_width=True, hide_index=True)
@@ -1800,7 +1841,7 @@ def page() -> None:
             st.markdown("**Aktual dan prediksi per bulan uji**")
             st.dataframe(forecast_result["backtest_table"].round(2), use_container_width=True, hide_index=True)
 
-    st.markdown('<div class="section-title">Clustering aktivitas tutor</div>', unsafe_allow_html=True)
+    section("cluster", "Clustering aktivitas tutor")
     st.markdown(
         '<div class="section-subtitle">K-Means dengan fitur yang diskalakan: jumlah sesi, murid aktif, dan bulan aktif. Total jam ditampilkan sebagai konteks.</div>',
         unsafe_allow_html=True,
@@ -1825,12 +1866,11 @@ def page() -> None:
             symbol="cluster",
         )
         fig_cluster.update_layout(
-            template="plotly_white", height=500, paper_bgcolor="#f2efff", plot_bgcolor="#faf8ff",
+            height=500,
             xaxis={"title": "Jumlah sesi"}, yaxis={"title": "Bulan aktif"},
             margin={"l": 10, "r": 10, "t": 10, "b": 10},
         )
-        apply_plot_theme(fig_cluster)
-        st.plotly_chart(fig_cluster, use_container_width=True, theme="streamlit", config={"displayModeBar": False})
+        show_chart(fig_cluster)
         cluster_summary = cluster_result["summary"].copy()
         for column in ["rata_sesi", "rata_jam", "rata_murid_aktif", "rata_bulan_aktif"]:
             cluster_summary[column] = cluster_summary[column].round(1)
@@ -1865,11 +1905,14 @@ def page() -> None:
             "bukan kualitas tutor."
         )
 
+    section("profil", "Profil dataset")
     with st.expander("Lihat profil dan contoh dataset"):
         profile = pd.DataFrame([
             {"Dataset": "Absensi mentah", "Baris": len(raw), "Kolom": len(raw.columns), "Sel kosong": int(raw.isna().sum().sum())},
-            {"Dataset": "Absensi clean final", "Baris": len(clean), "Kolom": len(clean.columns), "Sel kosong": int(clean.isna().sum().sum())},
-            {"Dataset": "FS dashboard (opsional)", "Baris": len(fs), "Kolom": len(fs.columns), "Sel kosong": int(fs.isna().sum().sum())},
+            {"Dataset": "Absensi bersih", "Baris": len(clean_csv), "Kolom": len(clean_csv.columns), "Sel kosong": int(clean_csv.isna().sum().sum())},
+            {"Dataset": "Catatan pertemuan", "Baris": len(notes), "Kolom": len(notes.columns), "Sel kosong": int(notes.isna().sum().sum())},
+            {"Dataset": "Pertumbuhan murid", "Baris": len(growth), "Kolom": len(growth.columns), "Sel kosong": int(growth.isna().sum().sum())},
+            {"Dataset": "Ringkasan dashboard", "Baris": len(fs), "Kolom": len(fs.columns), "Sel kosong": int(fs.isna().sum().sum())},
         ])
         st.dataframe(profile, use_container_width=True, hide_index=True)
         raw_tab, clean_tab, growth_tab = st.tabs(["Raw", "Clean", "Pertumbuhan bulanan"])
@@ -1877,7 +1920,7 @@ def page() -> None:
             st.dataframe(raw.head(10), use_container_width=True, hide_index=True)
             st.caption("Sepuluh baris pertama dari absensi_gabungan.csv.")
         with clean_tab:
-            st.dataframe(clean.drop(columns=["_person_key"], errors="ignore").head(10), use_container_width=True, hide_index=True)
+            st.dataframe(clean_csv.head(10), use_container_width=True, hide_index=True)
             st.caption("Sepuluh baris pertama dari absensi_clean.csv.")
         with growth_tab:
             st.dataframe(growth, use_container_width=True, hide_index=True)
